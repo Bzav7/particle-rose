@@ -33,16 +33,8 @@ export interface RoseConfig {
   palette: PaletteId;
   formationMode: FormationMode;
   bloomOpenness: number;
+  bloomIntensity: number;
   particleDensity: number;
-}
-
-export interface CreationPhase {
-  id: string;
-  roman: string;
-  title: string;
-  subtitle: string;
-  start: number;
-  end: number;
 }
 
 export interface RoseStats {

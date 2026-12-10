@@ -11,14 +11,10 @@ uniform float uProgress;
 uniform float uMode;
 uniform float uPixelRatio;
 uniform float uBaseSize;
-uniform vec3 uPointer;
-uniform float uPointerStrength;
-uniform vec3 uPointerVel;
 
 varying vec3 vColor;
 varying float vAlpha;
 varying float vArc;
-varying float vPointerGlow;
 varying float vTwinkle;
 
 vec3 rotateY(vec3 v, float angle) {
@@ -113,19 +109,6 @@ void main() {
     pointScale *= (0.82 + ease * 0.22 + arc * 0.4);
   }
 
-  // Interactive 3D cursor breeze & swirl repulsion
-  float ptrFalloff = 0.0;
-  if (uPointerStrength > 0.001) {
-    vec3 toP = pos - uPointer;
-    float dPtr = length(toP);
-    ptrFalloff = exp(-dPtr * dPtr * 1.55) * uPointerStrength;
-    vec3 dir = normalize(toP + vec3(0.0001, 0.0001, 0.0001));
-    vec3 swirlPush = cross(vec3(0.0, 1.0, 0.0), dir) * 0.28;
-    vec3 breeze = (dir * 0.22 + swirlPush + uPointerVel * 0.48) * ptrFalloff;
-    pos += breeze * (0.45 + 0.55 * aRandom.z);
-    pointScale += ptrFalloff * 0.55;
-  }
-
   vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
   gl_Position = projectionMatrix * mvPosition;
 
@@ -135,7 +118,6 @@ void main() {
   vColor = aColor;
   vAlpha = alpha;
   vArc = arc;
-  vPointerGlow = ptrFalloff;
 }
 `;
 
@@ -143,7 +125,6 @@ export const ROSE_FRAGMENT_SHADER = /* glsl */ `
 varying vec3 vColor;
 varying float vAlpha;
 varying float vArc;
-varying float vPointerGlow;
 varying float vTwinkle;
 
 void main() {
@@ -160,9 +141,6 @@ void main() {
   // Mid-flight particles glow slightly toward warm champagne-rose before settling
   vec3 emberColor = vec3(1.0, 0.72, 0.86);
   vec3 color = mix(vColor, emberColor, vArc * 0.48);
-
-  // Cursor interaction adds subtle golden-blush luminescence
-  color += vec3(0.26, 0.10, 0.18) * vPointerGlow;
 
   // Crisp hot pinpoint center on the brightest rim & ember particles
   color += vec3(0.18, 0.10, 0.14) * core * (0.25 + vArc * 0.65);

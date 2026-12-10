@@ -19,11 +19,6 @@ function modeToFloat(mode: FormationMode): number {
   }
 }
 
-export interface RoseEngineCallbacks {
-  onFrameProgress?: (progress: number) => void;
-  onStats?: (stats: RoseStats) => void;
-}
-
 export class RoseEngine {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
@@ -37,36 +32,18 @@ export class RoseEngine {
   private material: THREE.ShaderMaterial;
   private backdropMesh: THREE.Mesh;
 
-  private raycaster = new THREE.Raycaster();
-  private pointerNdc = new THREE.Vector2(99, 99);
-  private interactionPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
-  private targetPointer3D = new THREE.Vector3(0, 0.2, 0);
-  private currentPointer3D = new THREE.Vector3(0, 0.2, 0);
-  private prevPointer3D = new THREE.Vector3(0, 0.2, 0);
-  private pointerVel = new THREE.Vector3(0, 0, 0);
-  private targetPointerStrength = 0;
-  private currentPointerStrength = 0;
-
   private rafId = 0;
   private clock = new THREE.Clock();
   private resizeObserver: ResizeObserver;
 
   private progress = 0;
-  private isPlaying = true;
-  private autoRotate = true;
   private creationDurationSeconds = 15.5;
-  private callbacks: RoseEngineCallbacks;
 
   private defaultCameraPos = new THREE.Vector3(0.24, 1.52, 4.55);
   private defaultTarget = new THREE.Vector3(0.0, -0.26, 0.0);
 
-  constructor(
-    container: HTMLElement,
-    initialConfig: RoseConfig,
-    callbacks: RoseEngineCallbacks = {}
-  ) {
+  constructor(container: HTMLElement, initialConfig: RoseConfig) {
     this.container = container;
-    this.callbacks = callbacks;
 
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
@@ -98,7 +75,7 @@ export class RoseEngine {
     this.controls.maxDistance = 10.5;
     this.controls.minPolarAngle = 0.25;
     this.controls.maxPolarAngle = Math.PI * 0.78;
-    this.controls.autoRotate = this.autoRotate;
+    this.controls.autoRotate = true;
     this.controls.autoRotateSpeed = 0.42;
     this.controls.update();
 
@@ -118,9 +95,6 @@ export class RoseEngine {
         uMode: { value: modeToFloat(initialConfig.formationMode) },
         uPixelRatio: { value: pixelRatio },
         uBaseSize: { value: this.computeBaseSize(height) },
-        uPointer: { value: this.currentPointer3D },
-        uPointerStrength: { value: 0 },
-        uPointerVel: { value: this.pointerVel },
       },
     });
 
@@ -129,7 +103,7 @@ export class RoseEngine {
 
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(width, height),
-      0.44,
+      initialConfig.bloomIntensity,
       0.56,
       0.68
     );
@@ -141,7 +115,6 @@ export class RoseEngine {
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(container);
 
-    this.bindPointerEvents();
     this.animate();
   }
 
@@ -206,42 +179,12 @@ export class RoseEngine {
     this.points.frustumCulled = false;
     this.scene.add(this.points);
 
+    this.progress = 0;
+    this.material.uniforms.uProgress.value = 0;
     this.material.uniforms.uMode.value = modeToFloat(config.formationMode);
-    this.callbacks.onStats?.(buffers.stats);
+    this.bloomPass.strength = config.bloomIntensity;
+
     return buffers.stats;
-  }
-
-  public setFormationMode(mode: FormationMode): void {
-    this.material.uniforms.uMode.value = modeToFloat(mode);
-  }
-
-  public setProgress(value: number): void {
-    this.progress = Math.max(0, Math.min(1, value));
-    this.material.uniforms.uProgress.value = this.progress;
-  }
-
-  public setPlaying(playing: boolean): void {
-    this.isPlaying = playing;
-  }
-
-  public setAutoRotate(enabled: boolean): void {
-    this.autoRotate = enabled;
-    this.controls.autoRotate = enabled;
-  }
-
-  public setBloomIntensity(strength: number): void {
-    this.bloomPass.strength = strength;
-  }
-
-  public resetCamera(): void {
-    this.camera.position.copy(this.defaultCameraPos);
-    this.controls.target.copy(this.defaultTarget);
-    this.controls.update();
-  }
-
-  public capturePng(): string {
-    this.composer.render();
-    return this.renderer.domElement.toDataURL('image/png');
   }
 
   private handleResize(): void {
@@ -261,70 +204,18 @@ export class RoseEngine {
     this.material.uniforms.uBaseSize.value = this.computeBaseSize(height);
   }
 
-  private onPointerMove = (event: PointerEvent): void => {
-    const rect = this.renderer.domElement.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-
-    this.pointerNdc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    this.pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-
-    // Camera-facing plane passing near rose center
-    const camDir = new THREE.Vector3();
-    this.camera.getWorldDirection(camDir);
-    this.interactionPlane.setFromNormalAndCoplanarPoint(
-      camDir.negate(),
-      new THREE.Vector3(0, 0.25, 0)
-    );
-
-    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
-    const hit = new THREE.Vector3();
-    if (this.raycaster.ray.intersectPlane(this.interactionPlane, hit)) {
-      this.targetPointer3D.copy(hit);
-      this.targetPointerStrength = 1.0;
-    }
-  };
-
-  private onPointerLeave = (): void => {
-    this.targetPointerStrength = 0;
-  };
-
-  private bindPointerEvents(): void {
-    const dom = this.renderer.domElement;
-    dom.addEventListener('pointermove', this.onPointerMove);
-    dom.addEventListener('pointerleave', this.onPointerLeave);
-  }
-
   private animate = (): void => {
     this.rafId = requestAnimationFrame(this.animate);
 
     const delta = Math.min(this.clock.getDelta(), 0.05);
     const elapsed = this.clock.elapsedTime;
 
-    if (this.isPlaying && this.progress < 1) {
+    if (this.progress < 1) {
       this.progress = Math.min(1, this.progress + delta / this.creationDurationSeconds);
       this.material.uniforms.uProgress.value = this.progress;
-      this.callbacks.onFrameProgress?.(this.progress);
     }
 
-    // Smooth pointer inertia & velocity breeze
-    this.prevPointer3D.copy(this.currentPointer3D);
-    this.currentPointer3D.lerp(this.targetPointer3D, Math.min(1, delta * 12));
-    this.pointerVel
-      .subVectors(this.currentPointer3D, this.prevPointer3D)
-      .multiplyScalar(1 / Math.max(delta, 0.008));
-    this.pointerVel.clampLength(0, 2.2);
-
-    this.targetPointerStrength = Math.max(0, this.targetPointerStrength - delta * 0.45);
-    this.currentPointerStrength = THREE.MathUtils.lerp(
-      this.currentPointerStrength,
-      this.targetPointerStrength,
-      Math.min(1, delta * 8)
-    );
-
     this.material.uniforms.uTime.value = elapsed;
-    this.material.uniforms.uPointer.value.copy(this.currentPointer3D);
-    this.material.uniforms.uPointerStrength.value = this.currentPointerStrength;
-    this.material.uniforms.uPointerVel.value.copy(this.pointerVel);
 
     // Keep radial aura facing camera gently
     this.backdropMesh.quaternion.copy(this.camera.quaternion);
@@ -337,8 +228,6 @@ export class RoseEngine {
     cancelAnimationFrame(this.rafId);
     this.resizeObserver.disconnect();
     const dom = this.renderer.domElement;
-    dom.removeEventListener('pointermove', this.onPointerMove);
-    dom.removeEventListener('pointerleave', this.onPointerLeave);
 
     this.controls.dispose();
     this.geometry?.dispose();

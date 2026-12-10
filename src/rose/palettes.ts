@@ -1,4 +1,4 @@
-import type { CreationPhase, PaletteId, RosePalette } from './types';
+import type { PaletteId, RosePalette } from './types';
 
 export const ROSE_PALETTES: Record<PaletteId, RosePalette> = {
   damask: {
@@ -66,56 +66,3 @@ export const ROSE_PALETTES: Record<PaletteId, RosePalette> = {
     backdropGlow: 'rgba(218, 78, 158, 0.14)',
   },
 };
-
-export const CREATION_PHASES: CreationPhase[] = [
-  {
-    id: 'nebula',
-    roman: 'I',
-    title: 'Primordial Drift',
-    subtitle: 'Unbound stardust suspended in a curl-noise field',
-    start: 0.0,
-    end: 0.16,
-  },
-  {
-    id: 'stem',
-    roman: 'II',
-    title: 'Botanical Axis',
-    subtitle: 'Vascular filaments weaving stem, thorns, and serrated leaves',
-    start: 0.16,
-    end: 0.36,
-  },
-  {
-    id: 'calyx',
-    roman: 'III',
-    title: 'Calyx & Heart Bud',
-    subtitle: 'Sepals anchor the golden-angle spiral core',
-    start: 0.36,
-    end: 0.58,
-  },
-  {
-    id: 'bloom',
-    roman: 'IV',
-    title: 'Phyllotaxis Unfurling',
-    subtitle: 'Forty-six imbricated rose petals crystallize outward',
-    start: 0.58,
-    end: 0.92,
-  },
-  {
-    id: 'living',
-    roman: 'V',
-    title: 'Living Rose',
-    subtitle: 'Harmonic breath, luminous veins, and drifting pollen',
-    start: 0.92,
-    end: 1.01,
-  },
-];
-
-export function getPhaseForProgress(progress: number): CreationPhase {
-  const clamped = Math.max(0, Math.min(1, progress));
-  for (const phase of CREATION_PHASES) {
-    if (clamped >= phase.start && clamped < phase.end) {
-      return phase;
-    }
-  }
-  return CREATION_PHASES[CREATION_PHASES.length - 1];
-}
